@@ -240,7 +240,7 @@ object PetLines {
         return true
     }
 
-    private fun pickFrom(pool: List<String>, c: PetCtx): String? =
+    internal fun pickFrom(pool: List<String>, c: PetCtx): String? =
         pool.filter { usable(it, c) }.randomOrNull()?.let { fill(it, c) }
 
     private fun slotLines(slot: DaySlot) = when (slot) {
@@ -283,6 +283,12 @@ object PetLines {
         pool += philosophy
         return pickFrom(pool, c)
     }
+
+    /** Câu chung theo buổi, thời tiết, ngày, sức khỏe cho rái cá: bỏ câu nhắc capybara, đổi "bro" thành "cậu". */
+    internal fun sharedAmbient(slot: DaySlot, weather: Weather?): List<String> =
+        (slotLines(slot) + weatherLines(weather) + weekdayLines() + care)
+            .filterNot { it.contains("capy", ignoreCase = true) }
+            .map { it.replace("bro", "cậu").replace("Bro", "Cậu") }
 
     fun sleep(c: PetCtx) = pickFrom(sleepTalk, c)
     fun rub(c: PetCtx) = pickFrom(full, c)

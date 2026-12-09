@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -251,6 +252,7 @@ private fun MainScreen(vm: PlayerViewModel) {
     var openAlbumId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showPlayer by rememberSaveable { mutableStateOf(false) }
     var showEq by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
 
     val openAlbum = if (openAlbumId == FAVORITES_ID) vm.favoritesAlbum() else vm.albums.firstOrNull { it.id == openAlbumId }
@@ -261,6 +263,7 @@ private fun MainScreen(vm: PlayerViewModel) {
     BackHandler(enabled = openAlbum != null) { openAlbumId = null }
     BackHandler(enabled = showPlayer) { showPlayer = false }
     BackHandler(enabled = showEq) { showEq = false }
+    BackHandler(enabled = showSettings) { showSettings = false }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -271,7 +274,7 @@ private fun MainScreen(vm: PlayerViewModel) {
                     openAlbum != null -> AlbumScreen(openAlbum, vm) { openAlbumId = null }
                     tab == 0 -> HomeScreen(vm, onOpenAlbum)
                     tab == 1 -> SearchScreen(vm, query, { query = it }, onOpenAlbum)
-                    else -> LibraryScreen(vm, onOpenAlbum)
+                    else -> LibraryScreen(vm, onOpenAlbum) { showSettings = true }
                 }
             }
             if (vm.current != null) {
@@ -288,6 +291,9 @@ private fun MainScreen(vm: PlayerViewModel) {
         }
         if (showEq) {
             EqScreen { showEq = false }
+        }
+        if (showSettings) {
+            SettingsScreen { showSettings = false }
         }
 
         if (EasterEggs.walkId > 0) {
@@ -731,7 +737,7 @@ private fun SearchScreen(
 // ---------------------------------------------------------------- Thư viện
 
 @Composable
-private fun LibraryScreen(vm: PlayerViewModel, onOpenAlbum: (Album) -> Unit) {
+private fun LibraryScreen(vm: PlayerViewModel, onOpenAlbum: (Album) -> Unit, onOpenSettings: () -> Unit) {
     var filter by rememberSaveable { mutableIntStateOf(0) }
     val currentId = vm.current?.id
 
@@ -751,7 +757,7 @@ private fun LibraryScreen(vm: PlayerViewModel, onOpenAlbum: (Album) -> Unit) {
             Text(
                 "v${appVersion()}", fontSize = 12.sp, color = Muted,
                 modifier = Modifier
-                    .padding(end = 16.dp)
+                    .padding(end = 4.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -766,6 +772,9 @@ private fun LibraryScreen(vm: PlayerViewModel, onOpenAlbum: (Album) -> Unit) {
                         }
                     },
             )
+            IconButton(onClick = onOpenSettings, modifier = Modifier.padding(end = 4.dp)) {
+                Icon(Icons.Default.Settings, contentDescription = "Cài đặt", tint = Color.White)
+            }
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill("Album", filter == 0) { filter = 0 }

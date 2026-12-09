@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -58,7 +59,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
-// ---------------------------------------------------------------- Đĩa than + capybara
+// ---------------------------------------------------------------- Đĩa than + thú cưng
 
 @Composable
 fun VinylWithPet(song: Song, playing: Boolean, favorite: Boolean, modifier: Modifier = Modifier) {
@@ -96,13 +97,49 @@ fun VinylWithPet(song: Song, playing: Boolean, favorite: Boolean, modifier: Modi
                 ),
         )
 
-        PetCapybara(
-            song, playing, favorite,
-            Modifier
-                .size(maxWidth * 0.5f)
-                .align(Alignment.BottomEnd)
-                .offset(x = 6.dp, y = 10.dp),
-        )
+        val petModifier = Modifier
+            .size(maxWidth * 0.5f)
+            .align(Alignment.BottomEnd)
+            .offset(x = 6.dp, y = 10.dp)
+        when (PetChoice.kind) {
+            PetKind.CAPY -> PetCreature(PetKind.CAPY, song, playing, favorite, petModifier)
+            PetKind.OTTER -> PetCreature(PetKind.OTTER, song, playing, favorite, petModifier)
+            PetKind.BOTH -> if (!playing && !Pet.fainted) {
+                // Easter egg: pause là hai đứa ôm nhau ngủ
+                DuoSleepScene(
+                    song,
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .offset(y = 10.dp),
+                )
+            } else {
+                // Thỉnh thoảng hai đứa nói chuyện với nhau
+                var capyLine by remember { mutableStateOf<Pair<Int, String>?>(null) }
+                var otterLine by remember { mutableStateOf<Pair<Int, String>?>(null) }
+                LaunchedEffect(Unit) {
+                    var n = 0
+                    while (true) {
+                        delay(Random.nextLong(50_000, 90_000))
+                        val (a, b) = DuoLines.chats.random()
+                        val food = FOODS.random()
+                        n++
+                        capyLine = n to a.replace("{food}", food.name)
+                        delay(2600)
+                        otterLine = n to b
+                    }
+                }
+                PetCreature(
+                    PetKind.OTTER, song, playing, favorite,
+                    Modifier
+                        .size(maxWidth * 0.44f)
+                        .align(Alignment.BottomStart)
+                        .offset(x = (-10).dp, y = 12.dp),
+                    showStats = false, forcedLine = otterLine,
+                )
+                PetCreature(PetKind.CAPY, song, playing, favorite, petModifier, forcedLine = capyLine)
+            }
+        }
     }
 }
 
@@ -125,14 +162,23 @@ private fun VinylDisc(song: Song, discDp: Float) {
     }
 }
 
-// ---------------------------------------------------------------- Capybara
+// ---------------------------------------------------------------- Thú cưng (capybara hoặc rái cá)
 
-private enum class PetMode { EAT, RUB, IDLE, HUNGRY, SLEEP, FAINT }
+internal enum class PetMode { EAT, RUB, IDLE, HUNGRY, SLEEP, FAINT, HONG }
 
 @Composable
-fun PetCapybara(song: Song, playing: Boolean, favorite: Boolean, modifier: Modifier = Modifier) {
+fun PetCreature(
+    kind: PetKind,
+    song: Song,
+    playing: Boolean,
+    favorite: Boolean,
+    modifier: Modifier = Modifier,
+    showStats: Boolean = true,
+    forcedLine: Pair<Int, String>? = null,
+) {
+    val otter = kind == PetKind.OTTER
     val ms by rememberElapsedMs()
-    val food = remember(song.id) { FOODS.random() }
+    val food = remember(song.id, kind) { (if (otter) OTTER_FOODS else FOODS).random() }
     val context = LocalContext.current
     val weather = remember { WeatherRepo.cached(context) }
     val pctx = PetCtx(food, song.title, song.artist, weather?.tempC?.roundToInt())
@@ -143,14 +189,14 @@ fun PetCapybara(song: Song, playing: Boolean, favorite: Boolean, modifier: Modif
 
     var fullSince by remember { mutableLongStateOf(-1L) }
     LaunchedEffect(full) { fullSince = if (full) ms else -1L }
-    var pausedSince by remember { mutableLongStateOf(-1L) }
-    LaunchedEffect(playing) { pausedSince = if (playing) -1L else ms }
 
     val mode = when {
         Pet.fainted -> PetMode.FAINT
-        !playing -> PetMode.SLEEP // bấm pause là nằm bẹp ngủ luôn
-        // No căng: xoa bụng 5 giây, ăn tiếp 1 phút, còn no thì lại xoa bụng
-        full && fullSince >= 0 && (ms - fullSince) % 65_000 < 5_000 -> PetMode.RUB
+        !playing -> PetMode.SLEEP // bấm pause là đi ngủ luôn
+        // No căng: capy xoa bụng 5 giây, rái cá tung đá 8 giây; ăn tiếp 1 phút rồi lặp lại
+        full && fullSince >= 0 && (ms - fullSince) % 65_000 < (if (otter) 8_000 else 5_000) -> PetMode.RUB
+        // Rái cá thỉnh thoảng đứng dậy hóng
+        otter && ms % 45_000 in 20_000L..26_000L -> PetMode.HONG
         else -> PetMode.EAT
     }
 
@@ -170,29 +216,36 @@ fun PetCapybara(song: Song, playing: Boolean, favorite: Boolean, modifier: Modif
 
     fun ambient(): String? = when (curMode) {
         PetMode.FAINT -> null
-        PetMode.SLEEP -> PetLines.sleep(curCtx)
-        PetMode.RUB -> PetLines.rub(curCtx)
-        else -> PetLines.ambientAwake(
-            curCtx, curTired, Pet.fullness < 25f, curNight, Greeting.slot(), weather,
-        )
+        PetMode.SLEEP -> if (otter) OtterLines.sleep(curCtx) else PetLines.sleep(curCtx)
+        PetMode.RUB -> if (otter) OtterLines.juggle(curCtx) else PetLines.rub(curCtx)
+        PetMode.HONG -> OtterLines.hong(curCtx)
+        else -> if (otter) {
+            OtterLines.ambientAwake(curCtx, curTired, Pet.fullness < 25f, curNight, Greeting.slot(), weather)
+        } else {
+            PetLines.ambientAwake(curCtx, curTired, Pet.fullness < 25f, curNight, Greeting.slot(), weather)
+        }
     }
 
+    LaunchedEffect(forcedLine) { forcedLine?.let { say(it.second) } }
     LaunchedEffect(Pet.revivedAt) {
         if (Pet.revivedAt > 0 && System.currentTimeMillis() - Pet.revivedAt < 15_000) {
-            delay(600)
-            say(PetLines.revive(curCtx))
+            delay(if (otter) 1800 else 600)
+            say(if (otter) OtterLines.revive(curCtx) else PetLines.revive(curCtx))
         }
     }
     LaunchedEffect(song.id, favorite, playing) {
         if (!playing) return@LaunchedEffect
-        delay(1500)
+        delay(if (otter) 3200 else 1500)
         when {
-            favorite -> say(PetLines.favorite(curCtx))
-            Random.nextFloat() < 0.35f -> say(PetLines.songChange(curCtx))
+            favorite -> say(if (otter) OtterLines.favorite(curCtx) else PetLines.favorite(curCtx))
+            Random.nextFloat() < 0.35f -> say(if (otter) OtterLines.songChange(curCtx) else PetLines.songChange(curCtx))
         }
     }
     LaunchedEffect(mode) {
-        if (mode == PetMode.RUB && Random.nextFloat() < 0.6f) say(PetLines.rub(curCtx))
+        when {
+            mode == PetMode.RUB && Random.nextFloat() < 0.6f -> say(ambient())
+            mode == PetMode.HONG && Random.nextFloat() < 0.5f -> say(ambient())
+        }
     }
     LaunchedEffect(Unit) {
         while (true) {
@@ -216,7 +269,9 @@ fun PetCapybara(song: Song, playing: Boolean, favorite: Boolean, modifier: Modif
             indication = null,
         ) {
             tapAt = ms
-            say(PetLines.tap(curCtx, sleeping = curMode == PetMode.SLEEP, fainted = curMode == PetMode.FAINT))
+            val sleeping = curMode == PetMode.SLEEP
+            val fainted = curMode == PetMode.FAINT
+            say(if (otter) OtterLines.tap(curCtx, sleeping, fainted) else PetLines.tap(curCtx, sleeping, fainted))
         },
     ) {
         val s = maxWidth
@@ -224,28 +279,40 @@ fun PetCapybara(song: Song, playing: Boolean, favorite: Boolean, modifier: Modif
         val chew = if (mode == PetMode.EAT) pingPong(ms, 360) else 0f
 
         Canvas(Modifier.fillMaxSize()) {
-            drawCapybara(mode, ms, bob, chew, tired)
+            if (otter) drawOtter(mode, ms, bob, chew, tired) else drawCapybara(mode, ms, bob, chew, tired)
         }
 
         // Đồ ăn trên tay khi đang ăn
         if (mode == PetMode.EAT) {
-            Text(
-                food.emoji,
-                fontSize = (s.value * 0.15f).sp,
-                modifier = Modifier.offset(x = s * 0.13f, y = s * 0.47f + s * 0.01f * bob),
-            )
-        }
-
-        // Ngủ: một đống đồ ăn bày quanh (đứng yên) và chữ z bay lên từ đầu
-        if (mode == PetMode.SLEEP) {
-            val spots = listOf(52f to 44f, 63f to 42f, 74f to 44f, -6f to 84f, 90f to 86f, 101f to 77f)
-            sleepFoods.zip(spots).forEach { (f, pos) ->
+            if (otter) {
                 Text(
-                    f.emoji,
-                    fontSize = (s.value * 0.09f).sp,
-                    modifier = Modifier.offset(x = s * (pos.first / 108f), y = s * (pos.second / 108f)),
+                    food.emoji,
+                    fontSize = (s.value * 0.11f).sp,
+                    modifier = Modifier.offset(x = s * 0.41f, y = s * 0.2f - s * 0.008f * chew),
+                )
+            } else {
+                Text(
+                    food.emoji,
+                    fontSize = (s.value * 0.15f).sp,
+                    modifier = Modifier.offset(x = s * 0.13f, y = s * 0.47f + s * 0.01f * bob),
                 )
             }
+        }
+
+        // Ngủ: capy có một đống đồ ăn bày quanh; chữ z bay lên từ đầu
+        if (mode == PetMode.SLEEP) {
+            if (!otter) {
+                val spots = listOf(52f to 44f, 63f to 42f, 74f to 44f, -6f to 84f, 90f to 86f, 101f to 77f)
+                sleepFoods.zip(spots).forEach { (f, pos) ->
+                    Text(
+                        f.emoji,
+                        fontSize = (s.value * 0.09f).sp,
+                        modifier = Modifier.offset(x = s * (pos.first / 108f), y = s * (pos.second / 108f)),
+                    )
+                }
+            }
+            val zx = if (otter) 0.3f else 0.36f
+            val zy = if (otter) 0.42f else 0.48f
             for (i in 0..2) {
                 val ph = loop(ms + i * 900L, 2700)
                 Text(
@@ -253,7 +320,7 @@ fun PetCapybara(song: Song, playing: Boolean, favorite: Boolean, modifier: Modif
                     color = Color.White.copy(alpha = (1f - ph) * 0.9f),
                     fontWeight = FontWeight.Bold,
                     fontSize = (s.value * (0.07f + i * 0.02f)).sp,
-                    modifier = Modifier.offset(x = s * (0.36f + ph * 0.1f + i * 0.05f), y = s * (0.48f - ph * 0.24f)),
+                    modifier = Modifier.offset(x = s * (zx + ph * 0.1f + i * 0.05f), y = s * (zy - ph * 0.24f)),
                 )
             }
         }
@@ -263,7 +330,10 @@ fun PetCapybara(song: Song, playing: Boolean, favorite: Boolean, modifier: Modif
             Text(
                 "💫",
                 fontSize = (s.value * 0.14f).sp,
-                modifier = Modifier.offset(x = s * (0.14f + 0.05f * cos(ms / 400.0).toFloat()), y = s * 0.36f),
+                modifier = Modifier.offset(
+                    x = s * ((if (otter) 0.08f else 0.14f) + 0.05f * cos(ms / 400.0).toFloat()),
+                    y = s * (if (otter) 0.5f else 0.36f),
+                ),
             )
         }
 
@@ -273,7 +343,7 @@ fun PetCapybara(song: Song, playing: Boolean, favorite: Boolean, modifier: Modif
             val ph = tapAge / 1400f
             for (i in 0..2) {
                 Text(
-                    "💚",
+                    if (otter) "💛" else "💚",
                     fontSize = (s.value * 0.09f).sp,
                     modifier = Modifier
                         .offset(x = s * (0.42f + (i - 1) * 0.12f), y = s * (0.3f - ph * 0.3f - i * 0.04f))
@@ -283,13 +353,15 @@ fun PetCapybara(song: Song, playing: Boolean, favorite: Boolean, modifier: Modif
         }
 
         // Thanh no và năng lượng, nhỏ và mờ cho chill
-        Row(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp).alpha(0.8f),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatBar("🍽", Pet.fullness)
-            Spacer(Modifier.width(6.dp))
-            StatBar("⚡", Pet.energy)
+        if (showStats) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp).alpha(0.8f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatBar("🍽", Pet.fullness)
+                Spacer(Modifier.width(6.dp))
+                StatBar("⚡", Pet.energy)
+            }
         }
 
         // Bong bóng thoại
@@ -301,7 +373,7 @@ fun PetCapybara(song: Song, playing: Boolean, favorite: Boolean, modifier: Modif
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .offset(x = -s * 0.25f, y = -s * 0.12f)
+                    .offset(x = if (otter) s * 0.1f else -s * 0.25f, y = -s * 0.12f)
                     .alpha(bubbleAlpha)
                     .widthIn(max = s * 1.3f)
                     .clip(RoundedCornerShape(12.dp))
@@ -312,8 +384,162 @@ fun PetCapybara(song: Song, playing: Boolean, favorite: Boolean, modifier: Modif
     }
 }
 
+// ---------------------------------------------------------------- Hai đứa ngủ chung (easter egg chế độ Cả hai)
+
 @Composable
-private fun StatBar(icon: String, value: Float) {
+private fun DuoSleepScene(song: Song, modifier: Modifier = Modifier) {
+    val ms by rememberElapsedMs()
+    val rock = remember { Random.nextBoolean() } // mỗi lần pause chọn ngẫu nhiên một cảnh
+    val sceneW = if (rock) 152f else 116f
+    val sceneH = 50f
+    val context = LocalContext.current
+    val weather = remember { WeatherRepo.cached(context) }
+    val pctx = PetCtx(FOODS.random(), song.title, song.artist, weather?.tempC?.roundToInt())
+
+    var bubble by remember { mutableStateOf<String?>(null) }
+    var bubbleAt by remember { mutableLongStateOf(-10_000L) }
+    var tapAt by remember { mutableLongStateOf(-10_000L) }
+    fun say(t: String?) {
+        if (t == null) return
+        bubble = t
+        bubbleAt = ms
+    }
+    LaunchedEffect(Unit) {
+        delay(1500)
+        say(DuoLines.sleep.random())
+        while (true) {
+            delay(Random.nextLong(25_000, 45_000))
+            say(
+                when (Random.nextInt(3)) {
+                    0 -> DuoLines.sleep.random()
+                    1 -> OtterLines.sleep(pctx)
+                    else -> PetLines.sleep(pctx)
+                },
+            )
+        }
+    }
+    val bubbleAlpha = run {
+        val age = ms - bubbleAt
+        when {
+            bubble == null || age > 4500 -> 0f
+            age > 4000 -> (4500 - age) / 500f
+            else -> 1f
+        }
+    }
+
+    BoxWithConstraints(
+        modifier
+            .aspectRatio(sceneW / sceneH)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {
+                tapAt = ms
+                say((OtterLines.tapSleep + PetLines.tapSleep + DuoLines.sleep).random())
+            },
+    ) {
+        val w = maxWidth
+        val u = w / sceneW // 1 đơn vị bản vẽ
+        Canvas(Modifier.fillMaxSize()) {
+            val k = size.width / sceneW
+            scale(k, k, pivot = Offset.Zero) {
+                translate(6f, -44f) {
+                    if (rock) drawRockScene(ms) else drawProneScene(ms)
+                }
+            }
+        }
+
+        // Chữ z bay lên từ đầu từng đứa
+        val heads = if (rock) listOf(30f to 50f, 100f to 62f) else listOf(30f to 50f, 46f to 50f)
+        heads.forEachIndexed { h, (hx, hy) ->
+            for (i in 0..2) {
+                val ph = loop(ms + i * 900L + h * 1300L, 2700)
+                Text(
+                    if (i == 1) "Z" else "z",
+                    color = Color.White.copy(alpha = (1f - ph) * 0.9f),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (u.value * (3.2f + i)).sp,
+                    modifier = Modifier.offset(x = u * (hx + 6f + ph * 8f + i * 3f), y = u * (hy - 44f - 6f - ph * 14f)),
+                )
+            }
+        }
+
+        val tapAge = ms - tapAt
+        if (tapAge in 0..1400) {
+            val ph = tapAge / 1400f
+            listOf("💚", "💛", "🧡").forEachIndexed { i, e ->
+                Text(
+                    e,
+                    fontSize = (u.value * 5f).sp,
+                    modifier = Modifier
+                        .offset(x = u * (44f + i * 8f), y = u * (8f - ph * 12f - i * 2f))
+                        .alpha(1f - ph),
+                )
+            }
+        }
+
+        if (bubbleAlpha > 0f) {
+            Text(
+                bubble.orEmpty(),
+                color = Color.Black,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = -u * 14f)
+                    .alpha(bubbleAlpha)
+                    .widthIn(max = w * 0.8f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+/** Rái cá nằm sấp trên lưng capy. */
+private fun DrawScope.drawProneScene(ms: Long) {
+    drawSleepyCapyCore(ms)
+    val breathe = 1f + 0.025f * sin(ms / 900.0).toFloat()
+    scale(1f, breathe, pivot = Offset(66f, 88f)) {
+        drawArt(OtterArt.prone)
+    }
+}
+
+/** Rái cá cuộn tròn trên tảng đá, kề mông capy. */
+private fun DrawScope.drawRockScene(ms: Long) {
+    drawArt(OtterArt.branch)
+    drawArt(OtterArt.rock)
+    drawSleepyCapyCore(ms)
+    drawCurledOtter(ms)
+    drawArt(OtterArt.pebble)
+    drawArt(OtterArt.log)
+}
+
+internal fun DrawScope.drawCurledOtter(ms: Long) {
+    val breathe = 1f + 0.03f * sin(ms / 800.0).toFloat()
+    translate(119f, 72.4f) {
+        scale(-0.85f, 0.85f * breathe, pivot = Offset.Zero) {
+            drawArt(OtterArt.curl)
+        }
+    }
+}
+
+/** Ảnh đại diện trong màn Cài đặt. */
+internal fun DrawScope.drawPetPortrait(kind: PetKind) {
+    val k = size.width / 108f
+    when (kind) {
+        PetKind.CAPY -> drawCapybara(PetMode.IDLE, 0L, 0f, 0f, false, k)
+        PetKind.OTTER -> drawOtter(PetMode.IDLE, 0L, 0f, 0f, false, k)
+        PetKind.BOTH -> {
+            translate(size.width * 0.3f, size.height * 0.3f) { drawCapybara(PetMode.IDLE, 0L, 0f, 0f, false, k * 0.68f) }
+            translate(-size.width * 0.16f, size.height * 0.26f) { drawOtter(PetMode.IDLE, 0L, 0f, 0f, false, k * 0.7f) }
+        }
+    }
+}
+
+@Composable
+internal fun StatBar(icon: String, value: Float) {
     Text(icon, fontSize = 9.sp)
     Spacer(Modifier.width(2.dp))
     val c = when {
@@ -388,10 +614,14 @@ private object SleepyPaths {
 }
 
 /** Capybara nằm bẹp ngủ, cằm tì đất, thở phập phồng. */
-private fun DrawScope.drawSleepyCapybara(ms: Long) {
-    val k = size.width / 108f
+private fun DrawScope.drawSleepyCapybara(ms: Long, k: Float) {
+    scale(k, k, pivot = Offset.Zero) { drawSleepyCapyCore(ms) }
+}
+
+/** Capy ngủ trong toạ độ gốc 108, chưa scale. */
+internal fun DrawScope.drawSleepyCapyCore(ms: Long) {
     val breathe = 1f + 0.025f * sin(ms / 900.0).toFloat()
-    scale(k, k, pivot = Offset.Zero) {
+    run {
         drawPath(SleepyPaths.shadow, Color.Black.copy(alpha = 0.35f))
         drawPath(SleepyPaths.hindLeg, DARK)
         scale(1f, breathe, pivot = Offset(66f, 88f)) {
@@ -413,12 +643,13 @@ private fun DrawScope.drawSleepyCapybara(ms: Long) {
     }
 }
 
-private fun DrawScope.drawCapybara(mode: PetMode, ms: Long, bob: Float, chew: Float, tired: Boolean) {
+internal fun DrawScope.drawCapybara(
+    mode: PetMode, ms: Long, bob: Float, chew: Float, tired: Boolean, k: Float = size.width / 108f,
+) {
     if (mode == PetMode.SLEEP) {
-        drawSleepyCapybara(ms)
+        drawSleepyCapybara(ms, k)
         return
     }
-    val k = size.width / 108f
     val breathe = 1f + 0.012f * sin(ms / 700.0).toFloat()
     val fainted = mode == PetMode.FAINT
 

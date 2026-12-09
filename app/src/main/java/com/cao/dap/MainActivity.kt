@@ -10,6 +10,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         CapyMode.init(this)
+        PetChoice.init(this)
         setContent {
             DapTheme {
                 App()

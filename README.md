@@ -50,3 +50,4 @@ App đọc qua MediaStore của Android. Nếu mới copy nhạc vào mà chưa 
 - **2.0.1** Vuốt ngang ở đĩa than hoặc mini player để chuyển bài.
 - **2.0.2** Capybara nằm bẹp ngủ khi pause, đồ ăn bày quanh và chồng trên lưng.
 - **2.0.3** Capybara có 52 món ăn và gần 400 câu thoại theo giờ, thời tiết, ngày trong tuần và tâm trạng.
+- **2.1.0** Thêm rái cá móng vuốt nhỏ cài hoa hướng dương, có cục đá ghiền: ngửa mặt ăn hải sản, đứng dậy hóng, tung hứng đá khi no, cuộn tròn ngủ trên tảng đá. Màn Cài đặt (bánh răng ở Thư viện) để chọn Capybara, Rái cá hoặc Cả hai, icon ngoài màn hình chính đổi theo. Chọn Cả hai thì pause nhạc sẽ thấy hai đứa ngủ chung.
