@@ -14,8 +14,8 @@ android {
         applicationId = "com.cao.dap"
         minSdk = 29
         targetSdk = 34
-        versionCode = 17
-        versionName = "2.2.0"
+        versionCode = 18
+        versionName = "2.2.1"
     }
 
     // Khóa ký riêng nằm ngoài repo: CaoXperia/keys/keystore.properties.
