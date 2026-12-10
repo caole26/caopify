@@ -34,6 +34,7 @@ internal fun DrawScope.drawOtter(
                         drawCircle(SPIRAL, 1.8f, c, style = Stroke(0.5f))
                         drawCircle(SPIRAL, 0.9f, c, style = Stroke(0.45f))
                     }
+                    if (Season.isNoel) drawArt(OtterArt.scarf)
                     drawArt(OtterArt.arms)
                     drawArt(OtterArt.feet)
                 }
@@ -73,6 +74,8 @@ private fun DrawScope.drawOtterStanding(mode: PetMode, ms: Long, bob: Float, che
                 drawArt(OtterArt.sunflower)
             }
         }
+
+        if (Season.isNoel) drawArt(OtterArt.scarf) // khăn quàng đỏ mùa Noel
 
         when (mode) {
             PetMode.EAT -> translate(0f, -0.8f * chew) { drawArt(OtterArt.eatArms) }

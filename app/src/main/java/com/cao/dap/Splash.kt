@@ -91,6 +91,7 @@ fun SplashScreen(onDone: () -> Unit) {
                 indication = null,
             ) { onDone() },
     ) {
+        if (Season.isNoel) SnowFall(Modifier.matchParentSize(), count = 60)
         Column(
             Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

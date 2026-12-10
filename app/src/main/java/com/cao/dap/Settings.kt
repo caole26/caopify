@@ -130,13 +130,15 @@ fun SettingsScreen(onClose: () -> Unit) {
 
         Spacer(Modifier.height(28.dp))
         Text("Giao diện", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        Text("Thêm theme mới sau nha.", fontSize = 12.sp, color = colors.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
-        ThemeRow("Mặc định", "Xanh lá kiểu Spotify", Color(0xFF1ED760), selected = !CapyMode.on, accent = accent) {
-            if (CapyMode.on) CapyMode.toggle(context)
+        ThemeRow("Mặc định", "Xanh lá kiểu Spotify", Color(0xFF1ED760), selected = CapyMode.theme == 0, accent = accent) {
+            CapyMode.set(context, 0)
         }
-        ThemeRow("Capy", "Nâu cam ấm áp", Color(0xFFE39A55), selected = CapyMode.on, accent = accent) {
-            if (!CapyMode.on) CapyMode.toggle(context)
+        ThemeRow("Capy", "Nâu cam ấm áp", Color(0xFFE39A55), selected = CapyMode.theme == 1, accent = accent) {
+            CapyMode.set(context, 1)
+        }
+        ThemeRow("Giáng sinh", "Đỏ ấm và xanh thông 🎄", Color(0xFFE5484D), selected = CapyMode.theme == 2, accent = accent) {
+            CapyMode.set(context, 2)
         }
         ThemeRow("Sắp có", "Đang phát triển", Color(0xFF555555), selected = false, accent = accent, enabled = false) {}
         Spacer(Modifier.height(32.dp))

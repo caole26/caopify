@@ -120,11 +120,14 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 // ---------------------------------------------------------------- Màu & theme
 
 // Capy Mode (easter egg 5) đổi tông xanh lá sang màu lông capybara.
-private val Green: Color get() = if (CapyMode.on) Color(0xFFE39A55) else Color(0xFF1ED760)
-private val Bg: Color get() = if (CapyMode.on) Color(0xFF17110C) else Color(0xFF121212)
-private val CardBg: Color get() = if (CapyMode.on) Color(0xFF1F1711) else Color(0xFF181818)
-private val Elevated: Color get() = if (CapyMode.on) Color(0xFF33261C) else Color(0xFF282828)
-private val Muted: Color get() = if (CapyMode.on) Color(0xFFC9B6A3) else Color(0xFFB3B3B3)
+// Màu theo theme: mặc định (xanh Spotify), Capy (nâu cam), Giáng sinh (đỏ + xanh thông)
+private fun themed(default: Long, capy: Long, noel: Long) =
+    Color(if (CapyMode.noel) noel else if (CapyMode.on) capy else default)
+private val Green: Color get() = themed(0xFF1ED760, 0xFFE39A55, 0xFFE5484D)
+private val Bg: Color get() = themed(0xFF121212, 0xFF17110C, 0xFF0D1511)
+private val CardBg: Color get() = themed(0xFF181818, 0xFF1F1711, 0xFF13201A)
+private val Elevated: Color get() = themed(0xFF282828, 0xFF33261C, 0xFF1E3327)
+private val Muted: Color get() = themed(0xFFB3B3B3, 0xFFC9B6A3, 0xFFB9CBBF)
 
 @Composable
 fun DapTheme(content: @Composable () -> Unit) {

@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -120,13 +122,27 @@ fun VinylWithPet(song: Song, playing: Boolean, favorite: Boolean, modifier: Modi
                 LaunchedEffect(Unit) {
                     var n = 0
                     while (true) {
-                        delay(Random.nextLong(50_000, 90_000))
-                        val (a, b) = DuoLines.chats.random()
-                        val food = FOODS.random()
+                        delay(if (Season.isNoel) Random.nextLong(30_000, 60_000) else Random.nextLong(50_000, 90_000))
                         n++
-                        capyLine = n to a.replace("{food}", food.name)
-                        delay(2600)
-                        otterLine = n to b
+                        if (Season.isNoel && Random.nextFloat() < 0.75f) {
+                            // Mùa đông: đứng sát nhau nói chuyện ấm áp
+                            if (Random.nextFloat() < 0.75f) {
+                                val (a, b) = WinterLines.duoWarm.random()
+                                capyLine = n to a
+                                delay(2600)
+                                otterLine = n to b
+                            } else {
+                                val (a, b) = WinterLines.otterWarm.random()
+                                otterLine = n to a
+                                delay(2600)
+                                capyLine = n to b
+                            }
+                        } else {
+                            val (a, b) = DuoLines.chats.random()
+                            capyLine = n to a.replace("{food}", FOODS.random().name)
+                            delay(2600)
+                            otterLine = n to b
+                        }
                     }
                 }
                 PetCreature(
@@ -134,11 +150,18 @@ fun VinylWithPet(song: Song, playing: Boolean, favorite: Boolean, modifier: Modi
                     Modifier
                         .size(maxWidth * 0.44f)
                         .align(Alignment.BottomStart)
-                        .offset(x = (-10).dp, y = 12.dp),
-                    showStats = false, forcedLine = otterLine,
+                        // Mùa Noel thì đứng sát vào capy cho ấm
+                        .offset(x = if (Season.isNoel) 16.dp else (-10).dp, y = 12.dp),
+                    showStats = false, forcedLine = otterLine, solo = false,
                 )
-                PetCreature(PetKind.CAPY, song, playing, favorite, petModifier, forcedLine = capyLine)
+                PetCreature(PetKind.CAPY, song, playing, favorite, petModifier, forcedLine = capyLine, solo = false)
             }
+        }
+
+        // Mùa Noel: tuyết rơi và hộp quà bí mật ở góc
+        if (Season.isNoel) {
+            SnowFall(Modifier.matchParentSize())
+            GiftBox(Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 6.dp))
         }
     }
 }
@@ -175,10 +198,14 @@ fun PetCreature(
     modifier: Modifier = Modifier,
     showStats: Boolean = true,
     forcedLine: Pair<Int, String>? = null,
+    solo: Boolean = true,
 ) {
     val otter = kind == PetKind.OTTER
     val ms by rememberElapsedMs()
-    val food = remember(song.id, kind) { (if (otter) OTTER_FOODS else FOODS).random() }
+    val food = remember(song.id, kind) {
+        val noelFood = if (otter) OTTER_NOEL_FOODS else NOEL_FOODS
+        if (Season.isNoel && Random.nextFloat() < 0.5f) noelFood.random() else (if (otter) OTTER_FOODS else FOODS).random()
+    }
     val context = LocalContext.current
     val weather = remember { WeatherRepo.cached(context) }
     val pctx = PetCtx(food, song.title, song.artist, weather?.tempC?.roundToInt())
@@ -214,12 +241,19 @@ fun PetCreature(
     val curNight by rememberUpdatedState(night)
     val curTired by rememberUpdatedState(tired)
 
+    // Mùa Noel: ở một mình thì than lạnh, có bạn thì nói chuyện Noel
+    fun coldLine() = (if (otter) WinterLines.otterCold else WinterLines.capyCold).random()
+    fun winterLine(): String? {
+        if (!Season.isNoel || curTired || Random.nextFloat() > 0.45f) return null
+        return if (solo && Random.nextFloat() < 0.6f) coldLine() else (if (otter) WinterLines.otterNoel else WinterLines.capyNoel).random()
+    }
+
     fun ambient(): String? = when (curMode) {
         PetMode.FAINT -> null
         PetMode.SLEEP -> if (otter) OtterLines.sleep(curCtx) else PetLines.sleep(curCtx)
         PetMode.RUB -> if (otter) OtterLines.juggle(curCtx) else PetLines.rub(curCtx)
         PetMode.HONG -> OtterLines.hong(curCtx)
-        else -> if (otter) {
+        else -> winterLine() ?: if (otter) {
             OtterLines.ambientAwake(curCtx, curTired, Pet.fullness < 25f, curNight, Greeting.slot(), weather)
         } else {
             PetLines.ambientAwake(curCtx, curTired, Pet.fullness < 25f, curNight, Greeting.slot(), weather)
@@ -227,6 +261,11 @@ fun PetCreature(
     }
 
     LaunchedEffect(forcedLine) { forcedLine?.let { say(it.second) } }
+
+    // Ở một mình mùa đông: thỉnh thoảng run lập cập
+    val shiver = solo && Season.isNoel && (mode == PetMode.EAT || mode == PetMode.HONG || mode == PetMode.IDLE) &&
+        ms % 30_000 < 3_000
+    LaunchedEffect(shiver) { if (shiver && Random.nextFloat() < 0.5f) say(coldLine()) }
     LaunchedEffect(Pet.revivedAt) {
         if (Pet.revivedAt > 0 && System.currentTimeMillis() - Pet.revivedAt < 15_000) {
             delay(if (otter) 1800 else 600)
@@ -278,8 +317,31 @@ fun PetCreature(
         val bob = if (mode == PetMode.EAT) sin(ms / 300.0).toFloat() else 0f
         val chew = if (mode == PetMode.EAT) pingPong(ms, 360) else 0f
 
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { if (shiver) translationX = sin(ms / 22.0).toFloat() * 1.6.dp.toPx() },
+        ) {
             if (otter) drawOtter(mode, ms, bob, chew, tired) else drawCapybara(mode, ms, bob, chew, tired)
+
+            // Hơi thở trắng vì trời lạnh
+            if (Season.isNoel && mode != PetMode.SLEEP && mode != PetMode.FAINT && (ms / 2400) % 3 == 0L) {
+                val k = size.width / 108f
+                val ph = loop(ms, 2400)
+                val mx = if (otter) 52f else 28f
+                val my = if (otter) 29f else 57f
+                val dx = if (otter) 3f else -9f
+                val dy = if (otter) -7f else -3f
+                for (i in 0..2) {
+                    val q = (ph * 1.2f - i * 0.15f).coerceIn(0f, 1f)
+                    if (q <= 0f) continue
+                    drawCircle(
+                        Color.White.copy(alpha = (1f - q) * 0.45f),
+                        (1.2f + q * 2.6f) * k,
+                        Offset((mx + dx * q * (1f + i * 0.3f)) * k, (my + dy * q) * k),
+                    )
+                }
+            }
         }
 
         // Đồ ăn trên tay khi đang ăn
@@ -386,72 +448,115 @@ fun PetCreature(
 
 // ---------------------------------------------------------------- Hai đứa ngủ chung (easter egg chế độ Cả hai)
 
+private enum class DuoScene(val width: Float, val capyHead: Offset, val otterHead: Offset) {
+    PRONE(116f, Offset(30f, 66f), Offset(46f, 52f)),
+    ROCK(152f, Offset(30f, 66f), Offset(102f, 64f)),
+    TREE(188f, Offset(66f, 66f), Offset(82f, 52f)),
+}
+
+/** Bong bóng thoại nhỏ dùng chung. */
+@Composable
+private fun SpeechBubble(text: String, alpha: Float, maxWidth: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        color = Color.Black,
+        fontSize = 12.sp,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .alpha(alpha)
+            .widthIn(max = maxWidth)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    )
+}
+
 @Composable
 private fun DuoSleepScene(song: Song, modifier: Modifier = Modifier) {
     val ms by rememberElapsedMs()
-    val rock = remember { Random.nextBoolean() } // mỗi lần pause chọn ngẫu nhiên một cảnh
-    val sceneW = if (rock) 152f else 116f
+    // Mùa Noel: phần lớn là cảnh cây thông + lò sưởi; ngoài mùa thì chọn ngẫu nhiên hai cảnh kia
+    val scene = remember {
+        if (Season.isNoel && Random.nextFloat() < 0.7f) DuoScene.TREE
+        else if (Random.nextBoolean()) DuoScene.ROCK else DuoScene.PRONE
+    }
     val sceneH = 50f
     val context = LocalContext.current
     val weather = remember { WeatherRepo.cached(context) }
     val pctx = PetCtx(FOODS.random(), song.title, song.artist, weather?.tempC?.roundToInt())
 
-    var bubble by remember { mutableStateOf<String?>(null) }
-    var bubbleAt by remember { mutableLongStateOf(-10_000L) }
+    // Mỗi đứa một bong bóng riêng
+    var capySays by remember { mutableStateOf<String?>(null) }
+    var capyAt by remember { mutableLongStateOf(-10_000L) }
+    var otterSays by remember { mutableStateOf<String?>(null) }
+    var otterAt by remember { mutableLongStateOf(-10_000L) }
     var tapAt by remember { mutableLongStateOf(-10_000L) }
-    fun say(t: String?) {
-        if (t == null) return
-        bubble = t
-        bubbleAt = ms
+    var tapWho by remember { mutableStateOf(PetKind.CAPY) }
+    fun say(who: PetKind, t: String) {
+        if (who == PetKind.OTTER) { otterSays = t; otterAt = ms } else { capySays = t; capyAt = ms }
     }
+    fun mumble(who: PetKind) = if (who == PetKind.OTTER) OtterLines.sleep(pctx) else PetLines.sleep(pctx)
+
     LaunchedEffect(Unit) {
         delay(1500)
-        say(DuoLines.sleep.random())
+        val (a, b) = DuoLines.sleepPairs.random()
+        say(a.first, a.second); delay(2600); say(b.first, b.second)
         while (true) {
-            delay(Random.nextLong(25_000, 45_000))
-            say(
-                when (Random.nextInt(3)) {
-                    0 -> DuoLines.sleep.random()
-                    1 -> OtterLines.sleep(pctx)
-                    else -> PetLines.sleep(pctx)
-                },
-            )
+            delay(Random.nextLong(20_000, 35_000))
+            if (Random.nextFloat() < 0.5f) {
+                // Nói mớ qua lại
+                val (x, y) = DuoLines.sleepPairs.random()
+                say(x.first, x.second); delay(2600); say(y.first, y.second)
+            } else {
+                val who = if (Random.nextBoolean()) PetKind.CAPY else PetKind.OTTER
+                say(who, if (Random.nextFloat() < 0.4f) DuoLines.sleep.random() else (mumble(who) ?: DuoLines.sleep.random()))
+            }
         }
     }
-    val bubbleAlpha = run {
-        val age = ms - bubbleAt
-        when {
-            bubble == null || age > 4500 -> 0f
+    fun bubbleAlpha(at: Long, text: String?): Float {
+        val age = ms - at
+        return when {
+            text == null || age > 4500 -> 0f
             age > 4000 -> (4500 - age) / 500f
             else -> 1f
         }
     }
 
-    BoxWithConstraints(
-        modifier
-            .aspectRatio(sceneW / sceneH)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {
-                tapAt = ms
-                say((OtterLines.tapSleep + PetLines.tapSleep + DuoLines.sleep).random())
-            },
-    ) {
+    BoxWithConstraints(modifier.aspectRatio(scene.width / sceneH)) {
         val w = maxWidth
-        val u = w / sceneW // 1 đơn vị bản vẽ
-        Canvas(Modifier.fillMaxSize()) {
-            val k = size.width / sceneW
+        val u = w / scene.width // 1 đơn vị bản vẽ
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(scene) {
+                    detectTapGestures { pos ->
+                        // Chạm vào đứa nào thì đứa đó ú ớ trả lời
+                        val x = pos.x / (size.width / scene.width) - 6f
+                        val y = pos.y / (size.width / scene.width) + 44f
+                        val who = when (scene) {
+                            DuoScene.ROCK -> if (x > 92f) PetKind.OTTER else PetKind.CAPY
+                            DuoScene.PRONE -> if (y < 58f && x > 40f) PetKind.OTTER else PetKind.CAPY
+                            DuoScene.TREE -> if (y < 58f && x > 76f && x < 134f) PetKind.OTTER else PetKind.CAPY
+                        }
+                        tapWho = who
+                        tapAt = ms
+                        say(who, (if (who == PetKind.OTTER) OtterLines.tapSleep else PetLines.tapSleep).random())
+                    }
+                },
+        ) {
+            val k = size.width / scene.width
             scale(k, k, pivot = Offset.Zero) {
                 translate(6f, -44f) {
-                    if (rock) drawRockScene(ms) else drawProneScene(ms)
+                    when (scene) {
+                        DuoScene.PRONE -> drawProneScene(ms)
+                        DuoScene.ROCK -> drawRockScene(ms)
+                        DuoScene.TREE -> drawTreeScene(ms)
+                    }
                 }
             }
         }
 
         // Chữ z bay lên từ đầu từng đứa
-        val heads = if (rock) listOf(30f to 50f, 100f to 62f) else listOf(30f to 50f, 46f to 50f)
-        heads.forEachIndexed { h, (hx, hy) ->
+        listOf(scene.capyHead, scene.otterHead).forEachIndexed { h, head ->
             for (i in 0..2) {
                 val ph = loop(ms + i * 900L + h * 1300L, 2700)
                 Text(
@@ -459,43 +564,76 @@ private fun DuoSleepScene(song: Song, modifier: Modifier = Modifier) {
                     color = Color.White.copy(alpha = (1f - ph) * 0.9f),
                     fontWeight = FontWeight.Bold,
                     fontSize = (u.value * (3.2f + i)).sp,
-                    modifier = Modifier.offset(x = u * (hx + 6f + ph * 8f + i * 3f), y = u * (hy - 44f - 6f - ph * 14f)),
+                    modifier = Modifier.offset(x = u * (head.x + 6f + ph * 8f + i * 3f), y = u * (head.y - 44f - 10f - ph * 14f)),
                 )
             }
         }
 
+        // Tim bay lên chỗ vừa chạm
         val tapAge = ms - tapAt
         if (tapAge in 0..1400) {
             val ph = tapAge / 1400f
-            listOf("💚", "💛", "🧡").forEachIndexed { i, e ->
+            val head = if (tapWho == PetKind.OTTER) scene.otterHead else scene.capyHead
+            for (i in 0..2) {
                 Text(
-                    e,
+                    if (tapWho == PetKind.OTTER) "💛" else "💚",
                     fontSize = (u.value * 5f).sp,
                     modifier = Modifier
-                        .offset(x = u * (44f + i * 8f), y = u * (8f - ph * 12f - i * 2f))
+                        .offset(x = u * (head.x + 6f + (i - 1) * 6f), y = u * (head.y - 44f - 8f - ph * 12f - i * 2f))
                         .alpha(1f - ph),
                 )
             }
         }
 
-        if (bubbleAlpha > 0f) {
-            Text(
-                bubble.orEmpty(),
-                color = Color.Black,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(y = -u * 14f)
-                    .alpha(bubbleAlpha)
-                    .widthIn(max = w * 0.8f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+        // Bong bóng: capy ở trên bên trái đầu nó, rái cá ở dưới lệch phải đầu nó
+        val ca = bubbleAlpha(capyAt, capySays)
+        if (ca > 0f) {
+            SpeechBubble(
+                capySays.orEmpty(), ca, w * 0.55f,
+                Modifier.align(Alignment.TopStart).offset(x = u * (scene.capyHead.x + 6f - 30f).coerceAtLeast(0f), y = -u * 16f - 18.dp),
+            )
+        }
+        val oa = bubbleAlpha(otterAt, otterSays)
+        if (oa > 0f) {
+            SpeechBubble(
+                otterSays.orEmpty(), oa, w * 0.55f,
+                Modifier.align(Alignment.TopEnd).offset(x = -u * (scene.width - scene.otterHead.x - 6f - 34f).coerceAtLeast(0f), y = -u * 4f),
             )
         }
     }
 }
+
+/** Đêm Noel: hai đứa ngủ cạnh lò sưởi và cây thông, có hai ly cacao nóng. */
+private fun DrawScope.drawTreeScene(ms: Long) {
+    drawArt(OtterArt.noelFloor)
+    drawArt(OtterArt.fireplace)
+    // Lửa bập bùng
+    val flick = 1f + 0.08f * sin(ms / 140.0).toFloat() + 0.05f * sin(ms / 67.0).toFloat()
+    scale(1f + 0.03f * sin(ms / 190.0).toFloat(), flick, pivot = Offset(17f, 89f)) { drawArt(OtterArt.flames) }
+    drawArt(OtterArt.logs)
+    // Cây thông và đèn nhấp nháy
+    drawArt(OtterArt.tree)
+    TREE_LIGHTS.forEachIndexed { i, (pos, c) ->
+        val on = ((ms / 600) + i) % 3 != 0L
+        drawCircle(c.copy(alpha = if (on) 1f else 0.25f), 0.9f, pos)
+        if (on) drawCircle(c.copy(alpha = 0.25f), 2f, pos)
+    }
+    // Capy và rái cá nằm sấp trên lưng, cạnh lò sưởi
+    translate(36f, 0f) { drawProneScene(ms) }
+    // Hai ly cacao nóng bốc khói
+    drawArt(OtterArt.mugs)
+    val steam = Stroke(0.35f, cap = StrokeCap.Round)
+    for (i in 0..1) {
+        val ph = loop(ms + i * 700L, 1800)
+        drawCircle(Color.White.copy(alpha = (1f - ph) * 0.5f), 0.6f + ph * 0.6f, Offset(38.6f + i * 1.6f + 0.6f * sin(ms / 300.0 + i).toFloat(), 82.6f - ph * 5f), style = steam)
+    }
+}
+
+private val TREE_LIGHTS = listOf(
+    Offset(152f, 58f) to Color(0xFFFF5A5A), Offset(160f, 61f) to Color(0xFFFFD24A), Offset(146f, 70f) to Color(0xFF5AB4FF),
+    Offset(156f, 68f) to Color(0xFFFF5A5A), Offset(166f, 71f) to Color(0xFF9BFF6A), Offset(142f, 82f) to Color(0xFFFFD24A),
+    Offset(150f, 78f) to Color(0xFFFF9AE0), Offset(162f, 80f) to Color(0xFF5AB4FF), Offset(172f, 83f) to Color(0xFFFF5A5A),
+)
 
 /** Rái cá nằm sấp trên lưng capy. */
 private fun DrawScope.drawProneScene(ms: Long) {
@@ -503,6 +641,7 @@ private fun DrawScope.drawProneScene(ms: Long) {
     val breathe = 1f + 0.025f * sin(ms / 900.0).toFloat()
     scale(1f, breathe, pivot = Offset(66f, 88f)) {
         drawArt(OtterArt.prone)
+        if (Season.isNoel) drawArt(OtterArt.proneScarf)
     }
 }
 
@@ -637,10 +776,29 @@ internal fun DrawScope.drawSleepyCapyCore(ms: Long) {
         drawPath(SleepyPaths.earIn, Color(0xFFB86A5A))
         drawPath(SleepyPaths.eye, EYE, style = Stroke(0.9f, cap = StrokeCap.Round))
         drawPath(SleepyPaths.paw, MID)
-        drawPath(SleepyPaths.cap, CAP)
-        drawPath(SleepyPaths.brim, CAP_D)
-        drawPath(SleepyPaths.button, CAP_D)
+        if (Season.isNoel) {
+            translate(-16.4f, 25.4f) { drawSantaHat() }
+        } else {
+            drawPath(SleepyPaths.cap, CAP)
+            drawPath(SleepyPaths.brim, CAP_D)
+            drawPath(SleepyPaths.button, CAP_D)
+        }
     }
+}
+
+/** Nón ông già Noel thay cho nón xanh (toạ độ theo capy ngồi). */
+private object SantaPaths {
+    val hat = p("M44,40.5 C43,32 51,26.5 58,27 C64,27.4 70,25 75,29.5 C72,30 68.4,32.2 66.6,35.4 C66,37.4 65.8,39 65.5,40.4 C58,39.2 51,39.4 44,40.5 Z")
+    val shade = p("M58,27.6 C63,27.8 68,26.6 72.6,28.6 C69,29.6 66.4,32 65,35 C63.6,32 61,29.4 58,27.6 Z")
+    val fur = p("M42.4,41.8 C42,39 43.4,37.8 45,37.9 C52,36.9 59,36.7 65.6,37.7 C67.4,37.9 68,40.3 66.8,42.1 C59,40.9 51,41.1 42.4,41.8 Z")
+    val pompom = p(ellipse(75.6f, 30.6f, 2.7f, 2.7f))
+}
+
+private fun DrawScope.drawSantaHat() {
+    drawPath(SantaPaths.hat, Color(0xFFD62F3A))
+    drawPath(SantaPaths.shade, Color(0xFFA91F2A))
+    drawPath(SantaPaths.fur, Color(0xFFF4F1EA))
+    drawPath(SantaPaths.pompom, Color(0xFFF4F1EA))
 }
 
 internal fun DrawScope.drawCapybara(
@@ -698,10 +856,14 @@ internal fun DrawScope.drawCapybara(
                     drawPath(CapyPaths.earIn, Color(0xFFB86A5A))
                     drawEye(mode, ms, tired)
 
-                    drawPath(CapyPaths.cap, CAP)
-                    drawPath(CapyPaths.brim, CAP_D)
-                    drawPath(CapyPaths.seam, CAP_D)
-                    drawPath(CapyPaths.button, CAP_D)
+                    if (Season.isNoel) {
+                        drawSantaHat()
+                    } else {
+                        drawPath(CapyPaths.cap, CAP)
+                        drawPath(CapyPaths.brim, CAP_D)
+                        drawPath(CapyPaths.seam, CAP_D)
+                        drawPath(CapyPaths.button, CAP_D)
+                    }
                 }
 
                 // Tay cầm đồ ăn đưa lên miệng

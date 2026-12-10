@@ -36,16 +36,23 @@ import kotlin.random.Random
 
 /** Capy Mode: đổi tông xanh lá sang màu lông capybara. Giữ lâu lời chào ở Trang chủ để bật/tắt. */
 object CapyMode {
-    var on by mutableStateOf(false)
+    /** 0 = mặc định, 1 = Capy, 2 = Giáng sinh. */
+    var theme by mutableIntStateOf(0)
         private set
+    val on: Boolean get() = theme == 1
+    val noel: Boolean get() = theme == 2
 
     fun init(context: Context) {
-        on = prefs(context).getBoolean("on", false)
+        val p = prefs(context)
+        theme = p.getInt("theme", if (p.getBoolean("on", false)) 1 else 0)
     }
 
-    fun toggle(context: Context) {
-        on = !on
-        prefs(context).edit().putBoolean("on", on).apply()
+    /** Nhấn giữ lời chào ở Trang chủ: bật/tắt Capy Mode. */
+    fun toggle(context: Context) = set(context, if (theme == 1) 0 else 1)
+
+    fun set(context: Context, t: Int) {
+        theme = t
+        prefs(context).edit().putInt("theme", t).apply()
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences("capy", Context.MODE_PRIVATE)

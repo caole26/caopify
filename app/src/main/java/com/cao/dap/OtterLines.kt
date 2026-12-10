@@ -147,6 +147,20 @@ object DuoLines {
         "…capy là cái gối êm nhất… 💤",
     )
 
+    /** Nói mớ qua lại khi ngủ chung: (ai nói, câu) rồi (ai đáp, câu). */
+    val sleepPairs = listOf(
+        (PetKind.CAPY to "…ai giành chăn đó…") to (PetKind.OTTER to "…tớ đâu có… zzz"),
+        (PetKind.OTTER to "…nắm chặt nha…") to (PetKind.CAPY to "…ừm… không buông…"),
+        (PetKind.CAPY to "…lưng tui… nặng nặng…") to (PetKind.OTTER to "…tại tớ ăn nhiều cá… 🐟"),
+        (PetKind.OTTER to "…cậu ấm quá…") to (PetKind.CAPY to "…ngủ đi… zzz…"),
+        (PetKind.CAPY to "…mai ăn gì…") to (PetKind.OTTER to "…hải sản… zzz…"),
+        (PetKind.OTTER to "…cục đá đâu rồi…") to (PetKind.CAPY to "…tui giữ cho rồi… ngủ đi…"),
+        (PetKind.CAPY to "…ngáy nhỏ thôi…") to (PetKind.OTTER to "…cậu ngáy to hơn… 😪"),
+        (PetKind.OTTER to "…mơ thấy cậu…") to (PetKind.CAPY to "…tui cũng vậy… 💤"),
+        (PetKind.CAPY to "…lạnh hông…") to (PetKind.OTTER to "…hông… có cậu rồi…"),
+        (PetKind.OTTER to "…hướng dương… cho cậu…") to (PetKind.CAPY to "…cảm ơn… zzz… 🌻"),
+    )
+
     /** Cặp câu: capy nói trước, rái cá đáp. */
     val chats = listOf(
         "Rái cá ơi, ăn {food} không? 🍽" to "Cho tớ xin con cá thôi 🐟",

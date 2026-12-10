@@ -59,7 +59,16 @@ object Greeting {
         ),
     )
 
+    private val noelWishes = listOf(
+        "Giáng sinh an lành nha bro 🎄",
+        "Tháng 12 rồi, nhớ mặc ấm nha",
+        "Noel này nghe nhạc với ai đó đặc biệt đi bro",
+        "Capy đội nón Noel rồi kìa, vào xem đi",
+        "Uống ly cacao nóng rồi nghe nhạc nha",
+    )
+
     fun wish(slot: DaySlot, w: Weather?): String {
+        if (Season.isNoel && Random.nextFloat() < 0.5f) return noelWishes.random()
         val base = wishes.getValue(slot).random()
         if (slot == DaySlot.LATE || w == null) return base
         val byWeather = when {
