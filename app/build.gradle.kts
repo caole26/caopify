@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -12,15 +14,33 @@ android {
         applicationId = "com.cao.dap"
         minSdk = 29
         targetSdk = 34
-        versionCode = 15
-        versionName = "2.1.0"
+        versionCode = 16
+        versionName = "2.1.1"
+    }
+
+    // Khóa ký riêng nằm ngoài repo: CaoXperia/keys/keystore.properties.
+    // Ai clone repo về mà không có khóa thì tự dùng khóa debug.
+    val keyProps = rootProject.file("../../keys/keystore.properties")
+    val releaseKey = if (keyProps.exists()) {
+        val p = Properties().apply { keyProps.inputStream().use { load(it) } }
+        signingConfigs.create("caopify") {
+            storeFile = File(keyProps.parentFile, p.getProperty("storeFile"))
+            storePassword = p.getProperty("storePassword")
+            keyAlias = p.getProperty("keyAlias")
+            keyPassword = p.getProperty("keyPassword")
+        }
+    } else {
+        signingConfigs.getByName("debug")
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Ký bằng khóa debug để build release xong cài thẳng lên máy được (chỉ dùng cá nhân).
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = releaseKey
+        }
+        debug {
+            // Bản Run từ Android Studio ký cùng khóa để cài đè lên bản release, không mất dữ liệu.
+            signingConfig = releaseKey
         }
     }
 

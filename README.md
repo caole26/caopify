@@ -22,4 +22,4 @@ Mở thư mục này bằng Android Studio, đợi Gradle sync xong rồi bấm 
 
 - **1.x** Trình phát cơ bản, EQ, giao diện kiểu Spotify, logo capybara, hẹn giờ ngủ, bài yêu thích, câu nói chạy, màn chào theo thời tiết.
 - **2.0** Đĩa than quay và thú ảo capybara, vuốt để chuyển bài, gần 400 câu thoại.
-- **2.1** Thêm rái cá, màn Cài đặt chọn thú cưng, icon đổi theo.
+- **2.1** Thêm rái cá, màn Cài đặt chọn thú cưng, icon đổi theo. Bản 2.1.1 sửa lỗi không cài được APK trên máy khác.
